@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StatMaster — Frequency Distribution Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0f1923;
+    --paper: #f4f7fc;
+    --blue-deep: #1a3a6b;
+    --blue-mid: #2563eb;
+    --blue-light: #93c5fd;
+    --blue-pale: #dbeafe;
+    --teal: #0ea5e9;
+    --accent: #f59e0b;
+    --accent-pale: #fef3c7;
+    --success: #10b981;
+    --border: #cbd5e1;
+    --muted: #64748b;
+    --card: #ffffff;
+    --shadow: 0 4px 24px rgba(30,60,120,0.10);
+    --shadow-lg: 0 8px 40px rgba(30,60,120,0.16);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Sora', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 0 0 60px 0;
+  }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--blue-deep);
+    color: white;
+    padding: 32px 24px 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  header::before {
+    content: '';
+    position: absolute;
+    top: -60px; right: -60px;
+    width: 280px; height: 280px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.05);
+  }
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: -80px; left: 40%;
+    width: 200px; height: 200px;
+    border-radius: 50%;
+    background: rgba(37,99,235,0.25);
+  }
+  .header-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 1;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    margin-bottom: 14px;
+    color: var(--blue-light);
+  }
+  header h1 {
+    font-size: clamp(26px, 5vw, 40px);
+    font-weight: 700;
+    letter-spacing: -.02em;
+    line-height: 1.1;
+    margin-bottom: 8px;
+  }
+  header h1 span { color: var(--blue-light); }
+  header p {
+    font-size: 14px;
+    color: rgba(255,255,255,0.65);
+    font-weight: 300;
+    max-width: 500px;
+  }
+
+  /* ── LAYOUT ── */
+  .main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 16px 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--blue-deep);
+  }
+  .card-title .icon {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: var(--blue-pale);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+  }
+  .card-body { padding: 24px; }
+
+  /* ── STATS ROW ── */
+  .stats-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .stat-chip {
+    background: var(--blue-pale);
+    border: 1px solid var(--blue-light);
+    border-radius: 10px;
+    padding: 10px 18px;
+    display: flex;
+    flex-direction: column;
+    min-width: 120px;
+  }
+  .stat-chip label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--blue-mid);
+    margin-bottom: 4px;
+  }
+  .stat-chip .stat-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--blue-deep);
+  }
+  .stat-chip.accent-chip {
+    background: var(--accent-pale);
+    border-color: var(--accent);
+  }
+  .stat-chip.accent-chip label { color: #b45309; }
+  .stat-chip.accent-chip .stat-val { color: #92400e; }
+
+  /* ── TABLE ── */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  thead tr {
+    background: var(--blue-deep);
+    color: white;
+  }
+  thead th {
+    padding: 12px 14px;
+    text-align: left;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background .15s;
+  }
+  tbody tr:hover { background: var(--blue-pale); }
+  tbody td {
+    padding: 10px 14px;
+    vertical-align: middle;
+  }
+  tbody td:last-child { text-align: center; }
+
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    font-family: 'Sora', sans-serif;
+    font-size: 13px;
+    color: var(--ink);
+    background: var(--paper);
+    transition: border-color .2s, box-shadow .2s;
+    outline: none;
+  }
+  input:focus {
+    border-color: var(--blue-mid);
+    box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+  }
+  .rel-freq-cell {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--paper);
+    border-radius: 6px;
+    padding: 6px 10px;
+    text-align: right;
+  }
+
+  .btn-icon {
+    width: 32px; height: 32px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    transition: background .15s, transform .1s;
+  }
+  .btn-del {
+    background: #fee2e2;
+    color: #dc2626;
+  }
+  .btn-del:hover { background: #fecaca; transform: scale(1.08); }
+
+  .btn {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 10px;
+    font-family: 'Sora', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, transform .1s, box-shadow .15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary {
+    background: var(--blue-mid);
+    color: white;
+    box-shadow: 0 2px 8px rgba(37,99,235,.3);
+  }
+  .btn-primary:hover { background: var(--blue-deep); box-shadow: 0 4px 12px rgba(37,99,235,.35); }
+  .btn-secondary {
+    background: var(--paper);
+    color: var(--blue-deep);
+    border: 1.5px solid var(--border);
+  }
+  .btn-secondary:hover { background: var(--blue-pale); border-color: var(--blue-light); }
+  .btn-success {
+    background: var(--success);
+    color: white;
+    box-shadow: 0 2px 8px rgba(16,185,129,.3);
+  }
+  .btn-success:hover { background: #059669; }
+
+  .actions-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  /* ── CHART AREA ── */
+  .chart-container {
+    position: relative;
+    height: 340px;
+    padding: 8px 0;
+  }
+  .chart-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 14px;
+    gap: 8px;
+  }
+  .chart-empty .big-icon { font-size: 48px; opacity: .4; }
+
+  /* ── GUIDE ── */
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+  }
+  .guide-item {
+    background: var(--blue-pale);
+    border-radius: 12px;
+    padding: 16px;
+    border-left: 3px solid var(--blue-mid);
+  }
+  .guide-item.highlight {
+    background: var(--accent-pale);
+    border-left-color: var(--accent);
+  }
+  .guide-item h4 {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--blue-deep);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .guide-item.highlight h4 { color: #92400e; }
+  .guide-item p {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .formula-box {
+    margin-top: 8px;
+    background: white;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: var(--blue-deep);
+    text-align: center;
+    border: 1px solid var(--border);
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 48px;
+    padding: 0 16px;
+  }
+
+  /* ── ANIMATION ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .card { animation: fadeUp .4s ease both; }
+  .card:nth-child(2) { animation-delay: .08s; }
+  .card:nth-child(3) { animation-delay: .16s; }
+  .card:nth-child(4) { animation-delay: .24s; }
+
+  @media (min-width: 700px) {
+    .main { padding: 36px 24px 0; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="badge">📊 Grade 8 · Statistics</div>
+    <h1>Stat<span>Master</span></h1>
+    <p>Build frequency distribution tables and visualize frequency polygons interactively.</p>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- ── STATS SUMMARY ── -->
+  <div class="stats-row" style="padding: 0 2px;">
+    <div class="stat-chip">
+      <label>Total Sample (N)</label>
+      <span class="stat-val" id="totalN">0</span>
+    </div>
+    <div class="stat-chip">
+      <label>Data Points (k)</label>
+      <span class="stat-val" id="totalK">0</span>
+    </div>
+    <div class="stat-chip accent-chip">
+      <label>Mode (x̂)</label>
+      <span class="stat-val" id="modeVal">—</span>
+    </div>
+    <div class="stat-chip">
+      <label>Max Frequency</label>
+      <span class="stat-val" id="maxFreq">0</span>
+    </div>
+  </div>
+
+  <!-- ── DATA INPUT CARD ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <span class="icon">📋</span> Data Input Table
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="table-wrap">
+        <table id="dataTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Variable (x)</th>
+              <th>Frequency (n)</th>
+              <th>Relative Freq. (nᵢ/N)</th>
+              <th>Remove</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="actions-row">
+        <button class="btn btn-secondary" onclick="addRow()">＋ Add Row</button>
+        <button class="btn btn-primary" onclick="generateGraph()">📈 Generate Graph</button>
+        <button class="btn btn-secondary" onclick="loadExample()">✨ Load Example</button>
+        <button class="btn btn-secondary" onclick="clearAll()" style="margin-left:auto;color:#dc2626;border-color:#fecaca;">🗑 Clear All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CHART CARD ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <span class="icon">📈</span> Frequency Polygon
+      </div>
+      <button class="btn btn-success" onclick="generateGraph()" style="font-size:12px;padding:8px 16px;">↻ Update Chart</button>
+    </div>
+    <div class="card-body" style="padding: 20px 24px;">
+      <div class="chart-container">
+        <canvas id="myChart"></canvas>
+        <div class="chart-empty" id="chartEmpty">
+          <div class="big-icon">📊</div>
+          <span>Enter data above and click <strong>Generate Graph</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── QUICK GUIDE ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <span class="icon">💡</span> Quick Guide — What is a Frequency Polygon?
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="guide-grid">
+        <div class="guide-item">
+          <h4>📌 Definition</h4>
+          <p>A <strong>Frequency Polygon</strong> is a line graph formed by connecting the midpoints of each data value's frequency with straight lines.</p>
+        </div>
+        <div class="guide-item">
+          <h4>📐 Relative Frequency</h4>
+          <p>Shows the proportion each class holds out of the total sample.</p>
+          <div class="formula-box">nᵢ / N</div>
+        </div>
+        <div class="guide-item highlight">
+          <h4>🏆 The Mode (x̂)</h4>
+          <p>The <strong>highest peak</strong> on the frequency polygon represents the <strong>Mode</strong> — the value that appears most often in the dataset.</p>
+        </div>
+        <div class="guide-item">
+          <h4>📊 Reading the Chart</h4>
+          <p>The X-axis shows data values, the Y-axis shows frequency. Taller points = more common values.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <p>StatMaster · Interactive Statistics Tool · Grade 8 Mathematics</p>
+</footer>
+
+<script>
+let chart = null;
+let rowCount = 0;
+
+function addRow(x = '', n = '') {
+  rowCount++;
+  const tbody = document.getElementById('tableBody');
+  const tr = document.createElement('tr');
+  tr.id = `row-${rowCount}`;
+  tr.dataset.id = rowCount;
+  tr.innerHTML = `
+    <td style="color:var(--muted);font-size:12px;font-weight:600;">${tbody.children.length + 1}</td>
+    <td><input type="text" placeholder="e.g. 40" value="${x}" onchange="recalculate()" oninput="recalculate()"></td>
+    <td><input type="number" min="0" placeholder="e.g. 5" value="${n}" onchange="recalculate()" oninput="recalculate()"></td>
+    <td><div class="rel-freq-cell" id="rf-${rowCount}">—</div></td>
+    <td><button class="btn-icon btn-del" onclick="removeRow(${rowCount})" title="Delete row">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+  recalculate();
+}
+
+function removeRow(id) {
+  const row = document.getElementById(`row-${id}`);
+  if (row) row.remove();
+  renumberRows();
+  recalculate();
+}
+
+function renumberRows() {
+  const rows = document.querySelectorAll('#tableBody tr');
+  rows.forEach((row, i) => {
+    row.cells[0].textContent = i + 1;
+  });
+}
+
+function getTableData() {
+  const rows = document.querySelectorAll('#tableBody tr');
+  const data = [];
+  rows.forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const x = inputs[0].value.trim();
+    const n = parseFloat(inputs[1].value);
+    if (x !== '' && !isNaN(n) && n >= 0) {
+      data.push({ x, n, rowId: row.dataset.id });
+    }
+  });
+  return data;
+}
+
+function recalculate() {
+  const data = getTableData();
+  const N = data.reduce((s, d) => s + d.n, 0);
+
+  // Update relative frequencies
+  const allRows = document.querySelectorAll('#tableBody tr');
+  allRows.forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const n = parseFloat(inputs[1].value);
+    const rfCell = document.getElementById(`rf-${row.dataset.id}`);
+    if (rfCell) {
+      if (N > 0 && !isNaN(n)) {
+        const rf = n / N;
+        rfCell.textContent = rf.toFixed(4);
+      } else {
+        rfCell.textContent = '—';
+      }
+    }
+  });
+
+  // Stats
+  document.getElementById('totalN').textContent = N;
+  document.getElementById('totalK').textContent = data.length;
+  const maxFreqData = data.reduce((best, d) => d.n > best.n ? d : best, { n: -1, x: '—' });
+  document.getElementById('maxFreq').textContent = maxFreqData.n >= 0 ? maxFreqData.n : 0;
+  document.getElementById('modeVal').textContent = maxFreqData.n > 0 ? maxFreqData.x : '—';
+}
+
+function generateGraph() {
+  const data = getTableData();
+  const chartEmpty = document.getElementById('chartEmpty');
+
+  if (data.length < 2) {
+    chartEmpty.style.display = 'flex';
+    if (chart) { chart.destroy(); chart = null; }
+    return;
+  }
+  chartEmpty.style.display = 'none';
+
+  const labels = data.map(d => d.x);
+  const values = data.map(d => d.n);
+
+  const maxN = Math.max(...values);
+  const modeIdx = values.indexOf(maxN);
+
+  // Point colors — highlight the mode
+  const pointColors = values.map((_, i) =>
+    i === modeIdx ? '#f59e0b' : '#2563eb'
+  );
+  const pointRadius = values.map((_, i) => i === modeIdx ? 9 : 5);
+
+  const ctx = document.getElementById('myChart').getContext('2d');
+  if (chart) chart.destroy();
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Frequency (n)',
+        data: values,
+        borderColor: '#2563eb',
+        backgroundColor: 'rgba(37,99,235,0.08)',
+        borderWidth: 2.5,
+        pointBackgroundColor: pointColors,
+        pointBorderColor: pointColors,
+        pointRadius: pointRadius,
+        pointHoverRadius: 10,
+        fill: true,
+        tension: 0.15,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: ctx => `x = ${ctx[0].label}`,
+            label: ctx => ` Frequency: ${ctx.parsed.y}`,
+            afterLabel: ctx => {
+              const N = values.reduce((s,v)=>s+v,0);
+              return ` Rel. Freq: ${(ctx.parsed.y/N).toFixed(4)}`;
+            },
+            footer: ctx => ctx[0].dataIndex === modeIdx ? ['', '🏆 This is the MODE'] : []
+          },
+          backgroundColor: '#1a3a6b',
+          titleColor: '#93c5fd',
+          bodyColor: 'white',
+          footerColor: '#f59e0b',
+          footerFont: { weight: 'bold' },
+          padding: 12,
+          cornerRadius: 10,
+        },
+        annotation: {}
+      },
+      scales: {
+        x: {
+          title: {
+            display: true,
+            text: 'Data Values (x)',
+            font: { family: 'Sora', size: 13, weight: '600' },
+            color: '#1a3a6b',
+            padding: { top: 10 }
+          },
+          grid: { color: 'rgba(0,0,0,0.05)' },
+          ticks: { font: { family: 'JetBrains Mono', size: 12 }, color: '#475569' }
+        },
+        y: {
+          title: {
+            display: true,
+            text: 'Frequency (n)',
+            font: { family: 'Sora', size: 13, weight: '600' },
+            color: '#1a3a6b',
+            padding: { bottom: 10 }
+          },
+          beginAtZero: true,
+          grid: { color: 'rgba(0,0,0,0.05)' },
+          ticks: { font: { family: 'JetBrains Mono', size: 12 }, color: '#475569', stepSize: 1 }
+        }
+      },
+      animation: {
+        duration: 600,
+        easing: 'easeOutQuart'
+      }
+    }
+  });
+
+  recalculate();
+}
+
+function loadExample() {
+  clearAll();
+  const example = [
+    ['40', '3'], ['50', '7'], ['60', '12'], ['70', '18'],
+    ['80', '25'], ['90', '15'], ['100', '8'], ['110', '4']
+  ];
+  example.forEach(([x, n]) => addRow(x, n));
+  generateGraph();
+}
+
+function clearAll() {
+  document.getElementById('tableBody').innerHTML = '';
+  rowCount = 0;
+  if (chart) { chart.destroy(); chart = null; }
+  document.getElementById('chartEmpty').style.display = 'flex';
+  document.getElementById('totalN').textContent = '0';
+  document.getElementById('totalK').textContent = '0';
+  document.getElementById('modeVal').textContent = '—';
+  document.getElementById('maxFreq').textContent = '0';
+}
+
+// Init with 4 blank rows
+addRow(); addRow(); addRow(); addRow();
+</script>
+</body>
+</html>
